@@ -2,7 +2,9 @@
 #
 # A record is BOLD compliant when it passes every error rule of [bold]; it is
 # ItaBOL compliant when it is BOLD compliant AND passes every error rule of
-# [itabol]. Warnings are shown but never change compliance.
+# [itabol]; it is GBIF compliant when it is BOLD compliant AND passes every error
+# rule of [gbif] (independent of ItaBOL). Warnings are shown but never change
+# compliance. [gbif] is optional: without it no record is GBIF compliant.
 #
 # Rule kinds:
 #   required     columns = [...]           every column filled
@@ -88,15 +90,66 @@ regex = "^[A-Z][a-z-]+( [^A-Z ][^ ]*)+$"
 severity = "warning"
 note = "genere con iniziale maiuscola, epiteti minuscoli, es. Baetis rhodani"
 
+[gbif]
+title = "GBIF"
+# GBIF compliant = BOLD compliant (applied by the engine) + the terms GBIF needs to
+# publish the record as a Darwin Core occurrence. Shown as a separate badge, not as
+# a level above ItaBOL: a record can be GBIF compliant without being ItaBOL
+# compliant and vice versa. Planned conversions (for a future export):
+#   occurrenceID   <- SAMPLEID (required and unique for BOLD; the BOLD process ID
+#                     does not exist before upload and maps to materialSampleID)
+#   eventDate      <- COLLECTION_DATE_START[/COLLECTION_DATE_END] (ISO 8601 interval)
+#   scientificName, taxonRank <- lowest filled rank SUBSPECIES ... PHYLUM
+#   countryCode    <- COUNTRY/OCEAN (ISO 3166-1 alpha-2); oceans and seas -> waterBody
+#   decimalLatitude/decimalLongitude <- COORD:LAT/COORD:LON, geodeticDatum = WGS84
+#   basisOfRecord  = PreservedSpecimen (MaterialSample when VOUCHER_TYPE = No Specimen)
+version = "2026-12-08"
+defined = true
+sources = [
+    "GBIF data quality requirements for occurrences (occurrenceID required; basisOfRecord, scientificName, eventDate required for GBIF-funded programmes; country required for DNA-based records): https://techdocs.gbif.org/en/data-publishing/data-quality-recommendations",
+    "BCDM to Darwin Core mapping (processid -> materialSampleID, specimenid -> occurrenceID, collection_date_start -> eventDate): https://github.com/boldsystems-central/BCDM/blob/main/mapping_BCDM_to_DWC.tsv",
+    "GBIF guide to publishing DNA-derived data: https://docs.gbif.org/publishing-dna-derived-data/en/",
+]
+
+# eventDate: the collection date is required (ISO format already checked for BOLD).
+[[gbif.rules]]
+kind = "required"
+columns = ["COLLECTION_DATE_START"]
+note = "serve la data di raccolta (COLLECTION_DATE_START) per eventDate"
+
+# Location at least at country (or water body) level: BOLD's exceptions
+# (aquarium, culture, ...), "Unrecoverable" and "Unspecified country" carry none.
+[[gbif.rules]]
+kind = "vocabulary"
+columns = ["COUNTRY/OCEAN"]
+list = "gbif_locations"
+note = "per GBIF serve un paese o un mare/oceano reale"
+
+# Coordinates are optional for GBIF (strongly recommended), but when given they
+# must be decimal degrees in range (for BOLD an invalid coordinate is only a warning).
+[[gbif.rules]]
+kind = "coordinates"
+latitude = "COORD:LAT"
+longitude = "COORD:LON"
+required = false
+
 [itabol]
 title = "ItaBOL"
 # ItaBOL compliant = every BOLD rule above (applied by the engine) + coordinates
-# + identification to genus or species level.
-version = "2026-11-27"
+# + identification to genus or species level + identifier, collectors and
+# collection date.
+version = "2026-12-09"
 defined = true
 sources = [
     "ItaBOL criteria (2026-11-27): BOLD compliant, with coordinates, identified at least to genus or species level",
+    "ItaBOL criteria (2026-12-09): also IDENTIFIED_BY, COLLECTORS and COLLECTION_DATE_START filled",
 ]
+
+# Who identified the specimen, who collected it and when (the date format is
+# already checked for BOLD).
+[[itabol.rules]]
+kind = "required"
+columns = ["IDENTIFIED_BY", "COLLECTORS", "COLLECTION_DATE_START"]
 
 # Coordinates are required: latitude and longitude both filled, in decimal
 # degrees within range (for BOLD an invalid coordinate is only a warning).
@@ -374,6 +427,269 @@ bold_countries = [
     "United States Virgin Islands",
     "Unrecoverable",
     "Unspecified country",
+    "Uruguay",
+    "Uzbekistan",
+    "Vanuatu",
+    "Vatican City",
+    "Venezuela",
+    "Vietnam",
+    "Wallis and Futuna",
+    "Western Sahara",
+    "Yemen",
+    "Zambia",
+    "Zimbabwe",
+]
+# BOLD countries, oceans and seas without the exceptions and unknown values (for GBIF).
+gbif_locations = [
+    "Afghanistan",
+    "Aland",
+    "Albania",
+    "Algeria",
+    "American Samoa",
+    "Andorra",
+    "Angola",
+    "Anguilla",
+    "Antarctica",
+    "Antigua and Barbuda",
+    "Arctic Ocean",
+    "Argentina",
+    "Armenia",
+    "Aruba",
+    "Atlantic Ocean",
+    "Australia",
+    "Austria",
+    "Azerbaijan",
+    "Bahamas",
+    "Bahrain",
+    "Bangladesh",
+    "Barbados",
+    "Belarus",
+    "Belgium",
+    "Belize",
+    "Benin",
+    "Bermuda",
+    "Bhutan",
+    "Bolivia",
+    "Bonaire, Sint Eustatius, and Saba",
+    "Bosnia and Herzegovina",
+    "Botswana",
+    "Bouvet Island",
+    "Brazil",
+    "British Indian Ocean Territory",
+    "British Virgin Islands",
+    "Brunei",
+    "Bulgaria",
+    "Burkina Faso",
+    "Burundi",
+    "Cabo Verde",
+    "Cambodia",
+    "Cameroon",
+    "Canada",
+    "Caspian Sea",
+    "Cayman Islands",
+    "Central African Republic",
+    "Chad",
+    "Chile",
+    "China",
+    "Christmas Island",
+    "Cocos (Keeling) Islands",
+    "Colombia",
+    "Comoros",
+    "Cook Islands",
+    "Costa Rica",
+    "Croatia",
+    "Cuba",
+    "Curacao",
+    "Cyprus",
+    "Czechia",
+    "Democratic Republic of the Congo",
+    "Denmark",
+    "Djibouti",
+    "Dominica",
+    "Dominican Republic",
+    "Ecuador",
+    "Egypt",
+    "El Salvador",
+    "Equatorial Guinea",
+    "Eritrea",
+    "Estonia",
+    "Eswatini",
+    "Ethiopia",
+    "Falkland Islands",
+    "Faroe Islands",
+    "Fiji",
+    "Finland",
+    "France",
+    "French Guiana",
+    "French Polynesia",
+    "French Southern Territories",
+    "Gabon",
+    "Gambia",
+    "Georgia",
+    "Germany",
+    "Ghana",
+    "Gibraltar",
+    "Greece",
+    "Greenland",
+    "Grenada",
+    "Guadeloupe",
+    "Guam",
+    "Guatemala",
+    "Guernsey",
+    "Guinea",
+    "Guinea-Bissau",
+    "Guyana",
+    "Haiti",
+    "Heard and McDonald Islands",
+    "Honduras",
+    "Hungary",
+    "Iceland",
+    "India",
+    "Indian Ocean",
+    "Indonesia",
+    "Iran",
+    "Iraq",
+    "Ireland",
+    "Isle of Man",
+    "Israel",
+    "Italy",
+    "Ivory Coast",
+    "Jamaica",
+    "Japan",
+    "Jersey",
+    "Jordan",
+    "Kazakhstan",
+    "Kenya",
+    "Kiribati",
+    "Kosovo",
+    "Kuwait",
+    "Kyrgyzstan",
+    "Laos",
+    "Latvia",
+    "Lebanon",
+    "Lesotho",
+    "Liberia",
+    "Libya",
+    "Liechtenstein",
+    "Lithuania",
+    "Luxembourg",
+    "Madagascar",
+    "Malawi",
+    "Malaysia",
+    "Maldives",
+    "Mali",
+    "Malta",
+    "Marshall Islands",
+    "Martinique",
+    "Mauritania",
+    "Mauritius",
+    "Mayotte",
+    "Mediterranean Sea",
+    "Mexico",
+    "Micronesia",
+    "Moldova",
+    "Monaco",
+    "Mongolia",
+    "Montenegro",
+    "Montserrat",
+    "Morocco",
+    "Mozambique",
+    "Myanmar",
+    "Namibia",
+    "Nauru",
+    "Nepal",
+    "Netherlands",
+    "New Caledonia",
+    "New Zealand",
+    "Nicaragua",
+    "Niger",
+    "Nigeria",
+    "Niue",
+    "Norfolk Island",
+    "North Atlantic Ocean",
+    "North Korea",
+    "North Macedonia",
+    "North Pacific Ocean",
+    "Northern Mariana Islands",
+    "Norway",
+    "Oman",
+    "Pacific Ocean",
+    "Pakistan",
+    "Palau",
+    "Palestine",
+    "Panama",
+    "Papua New Guinea",
+    "Paraguay",
+    "Peru",
+    "Philippines",
+    "Pitcairn Islands",
+    "Poland",
+    "Portugal",
+    "Puerto Rico",
+    "Qatar",
+    "Republic of the Congo",
+    "Reunion",
+    "Romania",
+    "Russia",
+    "Rwanda",
+    "Saint Barthelemy",
+    "Saint Helena",
+    "Saint Kitts and Nevis",
+    "Saint Lucia",
+    "Saint Martin",
+    "Saint Pierre and Miquelon",
+    "Saint Vincent and the Grenadines",
+    "Samoa",
+    "San Marino",
+    "Sao Tome and Principe",
+    "Saudi Arabia",
+    "Senegal",
+    "Serbia",
+    "Seychelles",
+    "Sierra Leone",
+    "Singapore",
+    "Sint Maarten",
+    "Slovakia",
+    "Slovenia",
+    "Solomon Islands",
+    "Somalia",
+    "South Africa",
+    "South Atlantic Ocean",
+    "South Georgia and South Sandwich Islands",
+    "South Korea",
+    "South Pacific Ocean",
+    "South Sudan",
+    "Southern Ocean",
+    "Spain",
+    "Spratly Islands",
+    "Sri Lanka",
+    "Sudan",
+    "Suriname",
+    "Svalbard and Jan Mayen",
+    "Sweden",
+    "Switzerland",
+    "Syria",
+    "Taiwan",
+    "Tajikistan",
+    "Tanzania",
+    "Thailand",
+    "Timor-Leste",
+    "Togo",
+    "Tokelau",
+    "Tonga",
+    "Trinidad and Tobago",
+    "Tunisia",
+    "Turkiye",
+    "Turkmenistan",
+    "Turks and Caicos Islands",
+    "Tuvalu",
+    "Uganda",
+    "Ukraine",
+    "United Arab Emirates",
+    "United Kingdom",
+    "United States",
+    "United States Minor Outlying Islands",
+    "United States Virgin Islands",
     "Uruguay",
     "Uzbekistan",
     "Vanuatu",

@@ -18,14 +18,16 @@ the area being viewed, never the workbook or the coordinates themselves; tiles
 send the page origin as referrer, as the OSM tile usage policy asks), the enriched table editable cell
 by cell, and per-record BOLD / ItaBOL compliance recomputed in the browser as
 the user types (rows white = not compliant, blue = BOLD, orange = ItaBOL;
-Okabe–Ito colours plus a text badge). Saving writes `reviewed.xlsx` and
+Okabe–Ito colours plus a text badge). GBIF compliance (BOLD + collection date +
+country or water body) is a separate green-outlined "GBIF" badge next to the
+status, with its own count and filters, independent of ItaBOL. Saving writes `reviewed.xlsx` and
 `review.toml` (edits, rule versions, server-side compliance counts); the saved
 file is the starting point of later saves, and a new enrichment discards it. It can also complete empty
 higher taxonomic ranks from the BOLD taxonomy API (`complete_taxonomy`; rules in
 the package README): the option is on by default on the main page, and in the
 review page a name written in a taxonomic column completes that record's empty
 higher ranks when the cell is left (`POST /api/taxonomy`, `record_taxonomy`,
-same rules; the values become unsaved edits and conflicts are reported). ItaBOL compliance (BOLD + coordinates + genus or species)
+same rules; the values become unsaved edits and conflicts are reported). ItaBOL compliance (BOLD + coordinates + genus or species + identifier, collectors and collection date)
 is shown in the review page; writing the criteria version into a workbook field
 is not available yet, so that option of the main page stays disabled.
 
@@ -77,7 +79,7 @@ the parent package.
 | `ITABOL_BOLD_MIN_INTERVAL` | 1.0 | seconds between two requests to BOLD (whole process, all users) |
 | `ITABOL_BOLD_TIMEOUT` | 20 | timeout of one BOLD request, seconds |
 | `ITABOL_BOLD_MAX_LOOKUPS` | 100 | new distinct names looked up per enrichment (cached names excluded) |
-| `ITABOL_COMPLIANCE` | package `config/compliance.toml` | BOLD/ItaBOL compliance rules |
+| `ITABOL_COMPLIANCE` | package `config/compliance.toml` | BOLD/ItaBOL/GBIF compliance rules |
 | `ITABOL_REVIEW_MAX_RECORDS` | 100 | largest workbook opened in the review page |
 | `ITABOL_BODY_TIMEOUT` | 60 | seconds a client may take to send a request body; slower uploads get 408 and the connection is closed |
 | `ITABOL_IDLE_TIMEOUT` | 900 | seconds after which a connection without incoming data is closed (longer than any enrichment) |

@@ -25,10 +25,14 @@ end
 @testset "Compliance: rule file" begin
     rules = load_compliance(RULES_FILE)
     @test rules.bold.defined && rules.bold.version == "2026-11-27" && length(rules.bold.rules) == 10
-    @test rules.itabol.defined && rules.itabol.version == "2026-11-27" && length(rules.itabol.rules) == 2
+    @test rules.itabol.defined && rules.itabol.version == "2026-12-09" && length(rules.itabol.rules) == 3
+    @test rules.gbif.defined && rules.gbif.version == "2026-12-08" && length(rules.gbif.rules) == 3
+    gbif_places = only(r for r in rules.gbif.rules if r.kind == "vocabulary").values
+    @test "mediterranean sea" in gbif_places && !("exception - aquarium" in gbif_places) &&
+          !("unspecified country" in gbif_places) && length(gbif_places) == 260
     @test "italy" in only(r for r in rules.bold.rules if r.kind == "vocabulary" && r.columns == ["COUNTRY/OCEAN"]).values
     spec = compliance_spec(rules)
-    @test spec["bold"]["rules"][1]["kind"] == "required" && spec["itabol"]["defined"]
+    @test spec["bold"]["rules"][1]["kind"] == "required" && spec["itabol"]["defined"] && spec["gbif"]["defined"]
     @test length(only(r for r in spec["bold"]["rules"] if r["columns"] == ["COUNTRY/OCEAN"] && r["kind"] == "vocabulary")["values"]) == 268
     mktempdir() do dir
         bad(itabol) = load_compliance(rules_file(dir, itabol))
@@ -78,7 +82,7 @@ end
     caps = check_compliance(headers, record_frame(headers, [merge(GOOD, Dict("GENUS" => "baetis",
                                                                              "SPECIES" => "Baetis Rhodani"))]), rules)
     @test caps.bold == [true]
-    @test Set((p.column, p.code, p.severity) for p in caps.problems[1]) ==
+    @test Set((p.column, p.code, p.severity) for p in caps.problems[1] if p.profile == "bold") ==
           Set([("GENUS", "pattern_mismatch", :warning), ("SPECIES", "pattern_mismatch", :warning)])
     @test ("INST", "missing") in codes(2)
     @test codes(4) == Set([("FIELDID|MUSEUMID", "missing_any")])
@@ -90,7 +94,7 @@ end
     @test codes(13) == Set([("COORD:LAT", "latitude_out_of_range"), ("COORD:LON", "longitude_out_of_range")])
     @test codes(16) == Set([("IDENTIFICATION_METHOD", "not_in_vocabulary")])
     s = compliance_summary(r, rules)
-    @test s["records"] == 17 && s["bold_compliant"] == 9 && s["not_compliant"] == 8 && s["itabol_profile"] == "ItaBOL 2026-11-27"
+    @test s["records"] == 17 && s["bold_compliant"] == 9 && s["not_compliant"] == 8 && s["itabol_profile"] == "ItaBOL 2026-12-09"
     @test s["problems"]["bold:SAMPLEID:duplicate"] == 2
     # Missing columns count as empty for required rules and are ignored by format rules.
     few = ["SAMPLEID", "PHYLUM"]
@@ -99,26 +103,71 @@ end
 end
 
 @testset "Compliance: shipped ItaBOL criteria" begin
-    # BOLD compliant + coordinates + identification to genus or species.
+    # BOLD compliant + coordinates + identification to genus or species
+    # + identifier, collectors and collection date.
     rules = load_compliance(RULES_FILE)
     headers = read_bold(BOLD5_TEMPLATE).headers
-    rows = [merge(GOOD, Dict("GENUS" => "Baetis")),                                        # 1 genus
-            merge(GOOD, Dict("SAMPLEID" => "S2", "SPECIES" => "Baetis rhodani")),          # 2 species only
-            merge(GOOD, Dict("SAMPLEID" => "S3", "SUBSPECIES" => "Salmo trutta fario")),   # 3 subspecies only
-            merge(GOOD, Dict("SAMPLEID" => "S4", "FAMILY" => "Baetidae")),                 # 4 family only
-            merge(GOOD, Dict("SAMPLEID" => "S5", "GENUS" => "Baetis",                      # 5 no coordinates
+    good = merge(GOOD, Dict("IDENTIFIED_BY" => "A. Rossi", "COLLECTORS" => "B. Bianchi"))
+    rows = [merge(good, Dict("GENUS" => "Baetis")),                                        # 1 genus
+            merge(good, Dict("SAMPLEID" => "S2", "SPECIES" => "Baetis rhodani")),          # 2 species only
+            merge(good, Dict("SAMPLEID" => "S3", "SUBSPECIES" => "Salmo trutta fario")),   # 3 subspecies only
+            merge(good, Dict("SAMPLEID" => "S4", "FAMILY" => "Baetidae")),                 # 4 family only
+            merge(good, Dict("SAMPLEID" => "S5", "GENUS" => "Baetis",                      # 5 no coordinates
                              "COORD:LAT" => missing, "COORD:LON" => missing)),
-            merge(GOOD, Dict("SAMPLEID" => "S6", "GENUS" => "Baetis", "INST" => missing)),  # 6 not BOLD
-            merge(GOOD, Dict("SAMPLEID" => "S7", "GENUS" => "Baetis", "COORD:LAT" => "43,7"))]  # 7 invalid latitude
+            merge(good, Dict("SAMPLEID" => "S6", "GENUS" => "Baetis", "INST" => missing)),  # 6 not BOLD
+            merge(good, Dict("SAMPLEID" => "S7", "GENUS" => "Baetis", "COORD:LAT" => "43,7")),  # 7 invalid latitude
+            merge(good, Dict("SAMPLEID" => "S8", "GENUS" => "Baetis", "IDENTIFIED_BY" => " ")),  # 8 no identifier
+            merge(good, Dict("SAMPLEID" => "S9", "GENUS" => "Baetis", "COLLECTORS" => missing)), # 9 no collectors
+            merge(good, Dict("SAMPLEID" => "S10", "GENUS" => "Baetis",                     # 10 no date
+                             "COLLECTION_DATE_START" => missing))]
     r = check_compliance(headers, record_frame(headers, rows), rules)
-    @test r.bold == [true, true, true, true, true, false, true]          # 7: coordinate warning for BOLD
-    @test r.itabol == [true, true, true, false, false, false, false]
+    @test r.bold == [true, true, true, true, true, false, true, true, true, true]  # 7: coordinate warning for BOLD
+    @test r.itabol == [true, true, true, false, false, false, false, false, false, false]
     itabol(i) = Set((p.column, p.code) for p in r.problems[i] if p.profile == "itabol")
     @test itabol(4) == Set([("GENUS|SPECIES|SUBSPECIES", "missing_any")])
     @test itabol(5) == Set([("COORD:LAT|COORD:LON", "coordinates_missing")])
+    @test itabol(8) == Set([("IDENTIFIED_BY", "missing")])
+    @test itabol(9) == Set([("COLLECTORS", "missing")])
+    @test itabol(10) == Set([("COLLECTION_DATE_START", "missing")])
     @test isempty(itabol(1)) && isempty(itabol(6))
     s = compliance_summary(r, rules)
-    @test s["itabol_compliant"] == 3 && s["bold_compliant"] == 6 && s["itabol_profile"] == "ItaBOL 2026-11-27"
+    @test s["itabol_compliant"] == 3 && s["bold_compliant"] == 9 && s["itabol_profile"] == "ItaBOL 2026-12-09"
+end
+
+@testset "Compliance: shipped GBIF criteria" begin
+    # BOLD compliant + collection date + a real country or water body; coordinates
+    # optional but valid when given. Independent of ItaBOL.
+    rules = load_compliance(RULES_FILE)
+    headers = read_bold(BOLD5_TEMPLATE).headers
+    rows = [GOOD,                                                                           # 1 compliant
+            merge(GOOD, Dict("SAMPLEID" => "S2", "COLLECTION_DATE_START" => missing)),      # 2 no date
+            merge(GOOD, Dict("SAMPLEID" => "S3", "COUNTRY/OCEAN" => "Exception - Aquarium")),
+            merge(GOOD, Dict("SAMPLEID" => "S4", "COUNTRY/OCEAN" => "Mediterranean Sea")),  # 4 water body
+            merge(GOOD, Dict("SAMPLEID" => "S5", "COORD:LAT" => missing, "COORD:LON" => missing)),
+            merge(GOOD, Dict("SAMPLEID" => "S6", "COORD:LAT" => "43,7")),                   # 6 invalid latitude
+            merge(GOOD, Dict("SAMPLEID" => "S7", "INST" => missing)),                       # 7 not BOLD
+            merge(GOOD, Dict("SAMPLEID" => "S8", "GENUS" => "Baetis",                       # 8 also ItaBOL
+                             "IDENTIFIED_BY" => "A. Rossi", "COLLECTORS" => "B. Bianchi"))]
+    r = check_compliance(headers, record_frame(headers, rows), rules)
+    @test r.bold == [true, true, true, true, true, true, false, true]
+    @test r.gbif == [true, false, false, true, true, false, false, true]
+    @test r.itabol == [false, false, false, false, false, false, false, true]
+    gbif(i) = Set((p.column, p.code) for p in r.problems[i] if p.profile == "gbif")
+    @test gbif(2) == Set([("COLLECTION_DATE_START", "missing")])
+    @test gbif(3) == Set([("COUNTRY/OCEAN", "not_in_vocabulary")])
+    @test gbif(6) == Set([("COORD:LAT", "latitude_invalid_format")])
+    @test isempty(gbif(5)) && isempty(gbif(7))
+    s = compliance_summary(r, rules)
+    @test s["gbif_compliant"] == 4 && s["gbif_profile"] == "GBIF 2026-12-08"
+    # A rule file without [gbif] (written before it existed): no record is GBIF compliant.
+    mktempdir() do dir
+        path = joinpath(dir, "nogbif.toml")
+        write(path, replace(read(RULES_FILE, String), r"^\[gbif\]$.*?(?=^\[itabol\]$)"ms => ""))
+        old = load_compliance(path)
+        @test !old.gbif.defined && !compliance_spec(old)["gbif"]["defined"]
+        r0 = check_compliance(headers, record_frame(headers, [GOOD]), old)
+        @test r0.bold == [true] && r0.gbif == [false] && compliance_summary(r0, old)["gbif_profile"] == "not defined"
+    end
 end
 
 @testset "Compliance: ItaBOL profile" begin

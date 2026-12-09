@@ -568,7 +568,8 @@ function serve(config::WebConfig=config_from_env(); async::Bool=false)
             rethrow()
         end
         @info "Compliance rules: $(compliance.bold.title) $(compliance.bold.version); ItaBOL " *
-              (compliance.itabol.defined ? compliance.itabol.version : "not defined")
+              (compliance.itabol.defined ? compliance.itabol.version : "not defined") * "; GBIF " *
+              (compliance.gbif.defined ? compliance.gbif.version : "not defined")
         local app = App(config, registry, realpath(work), Dict{String,Session}(), ReentrantLock(),
                         JobLimiter(config.max_jobs, config.max_queued; release=config.release_memory), taxonomy,
                         ClientLimits(), compliance, Threads.Atomic{Bool}(false), nothing)

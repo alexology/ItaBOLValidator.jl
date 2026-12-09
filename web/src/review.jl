@@ -153,7 +153,10 @@ function _save_review(app::App)
                         "rules" => Dict("bold" => "$(app.compliance.bold.title) $(app.compliance.bold.version)",
                                         "itabol" => app.compliance.itabol.defined ?
                                                     "$(app.compliance.itabol.title) $(app.compliance.itabol.version)" :
-                                                    "not defined"))
+                                                    "not defined",
+                                        "gbif" => app.compliance.gbif.defined ?
+                                                  "$(app.compliance.gbif.title) $(app.compliance.gbif.version)" :
+                                                  "not defined"))
                     mv(staging, joinpath(dir, "reviewed.xlsx"); force=true)
                     open(io -> TOML.print(io, report; sorted=true), joinpath(dir, "review.toml"), "w")
                     (; summary, edits=length(edits), sha)

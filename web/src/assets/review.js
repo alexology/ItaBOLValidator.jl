@@ -1,6 +1,6 @@
 "use strict";
 
-// Review page: overview map, editable table and real-time BOLD / ItaBOL
+// Review page: overview map, editable table and real-time BOLD / ItaBOL / GBIF
 // compliance. The rules come from the server (config/compliance.toml) and are
 // evaluated here exactly as ItaBOLValidator.check_compliance does in Julia.
 
@@ -12,7 +12,7 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const S = {
   session: null, data: null, values: [], base: [], edits: new Map(), changed: new Set(), formulas: new Set(),
-  status: [], problems: [], cellProblems: [], unique: [], page: 0, visible: [], selected: -1,
+  status: [], gbif: [], problems: [], cellProblems: [], unique: [], page: 0, visible: [], selected: -1,
   latCol: -1, lonCol: -1, idCol: -1, rowText: [], map: null, points: null, markers: [], focus: null, taxSeq: []
 };
 
@@ -122,7 +122,7 @@ function bindDownload(id, file, session, statusId) {
 
 function profiles() {
   const r = S.data.rules;
-  return [r.bold, r.itabol].filter((p) => p.defined);
+  return [r.bold, r.itabol, r.gbif].filter((p) => p && p.defined);
 }
 
 const col = (name) => S.data.headers.indexOf(name);
@@ -166,13 +166,16 @@ function messageFor(code, column, rule, i) {
   }
 }
 
+const PREFIX = { itabol: "[ItaBOL] ", gbif: "[GBIF] " };
+const gbifDefined = () => !!(S.data.rules.gbif && S.data.rules.gbif.defined);
+
 function evaluateRow(i) {
   const found = [];
-  const failed = { bold: false, itabol: false };
+  const failed = { bold: false, itabol: false, gbif: false };
   for (const p of profiles()) {
     const add = (column, code, rule, message) => {
       found.push({ profile: p.id, column, code, severity: rule.severity,
-                   message: (p.id === "itabol" ? "[ItaBOL] " : "") + (message || messageFor(code, column, rule, i)) });
+                   message: (PREFIX[p.id] || "") + (message || messageFor(code, column, rule, i)) });
       if (rule.severity === "error") failed[p.id] = true;
     };
     for (const rule of p.rules) {
@@ -219,6 +222,8 @@ function evaluateRow(i) {
   const bold = S.data.rules.bold.defined && !failed.bold;
   const itabol = S.data.rules.itabol.defined && bold && !failed.itabol;
   S.status[i] = itabol ? "itabol" : bold ? "bold" : "none";
+  // GBIF is a separate badge, not a level: it needs BOLD but not ItaBOL.
+  S.gbif[i] = gbifDefined() && bold && !failed.gbif;
   S.problems[i] = found;
   const byCell = new Map();
   for (const p of found) {
@@ -244,6 +249,7 @@ function updateCounts() {
   $("count-none").textContent = c.none;
   $("count-bold").textContent = c.bold;
   $("count-itabol").textContent = c.itabol;
+  $("count-gbif").textContent = S.gbif.filter(Boolean).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -251,12 +257,15 @@ function updateCounts() {
 
 const statusLabel = { itabol: "ItaBOL", bold: "BOLD", none: "—" };
 
-// An ItaBOL requirement still to be filled in (coordinates, genus or species) is
-// not an error in the data: it only keeps the record at the BOLD level. Errors are
-// values that are wrong, or anything that prevents BOLD compliance.
+// An ItaBOL or GBIF requirement still to be filled in (coordinates, genus or
+// species, collection date, a real country) is not an error in the data: it only
+// keeps the record at the BOLD level or without the GBIF badge. Errors are values
+// that are wrong, or anything that prevents BOLD compliance.
 const MISSING_CODES = new Set(["missing", "missing_any", "coordinates_missing"]);
-const isDataError = (p) => p.severity === "error" && !(p.profile === "itabol" && MISSING_CODES.has(p.code));
-const isFlagged = (p) => p.profile === "bold" || !MISSING_CODES.has(p.code);
+const isRequirement = (p) => p.profile !== "bold" &&
+  (MISSING_CODES.has(p.code) || (p.profile === "gbif" && p.code === "not_in_vocabulary"));
+const isDataError = (p) => p.severity === "error" && !isRequirement(p);
+const isFlagged = (p) => !isRequirement(p);
 const statusTitle = { itabol: "Conforme ItaBOL (e BOLD)", bold: "Conforme BOLD", none: "Non conforme" };
 
 function computeVisible() {
@@ -268,6 +277,8 @@ function computeVisible() {
     if (f === "none" && s !== "none") continue;
     if (f === "bold" && s !== "bold") continue;
     if (f === "itabol" && s !== "itabol") continue;
+    if (f === "gbif" && !S.gbif[i]) continue;
+    if (f === "notgbif" && (S.gbif[i] || s === "none")) continue;
     if (f === "edited" && !rowEdited(i)) continue;
     if (f === "flagged" && !S.problems[i].some(isFlagged)) continue;
     if (q && !S.rowText[i].includes(q)) continue;
@@ -303,7 +314,10 @@ function paintRow(tr, i) {
   badge.firstChild.textContent = statusLabel[s];
   badge.firstChild.className = "badge badge-" + s;
   const msgs = S.problems[i].map((p) => (p.severity === "warning" ? "Avviso: " : "") + p.message);
-  badge.title = statusTitle[s] + (msgs.length ? "\n• " + msgs.join("\n• ") : "");
+  const gbif = badge.children[1];
+  gbif.hidden = !S.gbif[i];
+  const gbifText = gbifDefined() ? (S.gbif[i] ? "\nConforme GBIF" : "\nNon conforme GBIF") : "";
+  badge.title = statusTitle[s] + gbifText + (msgs.length ? "\n• " + msgs.join("\n• ") : "");
   // Errors and warnings stay visible on compliant records too (e.g. a BOLD record
   // whose coordinate is unreadable: a warning for BOLD, an error for ItaBOL).
   const flag = badge.lastChild;
@@ -335,6 +349,10 @@ function renderTable() {
     const badge = document.createElement("td");
     badge.className = "badge-cell";
     badge.appendChild(document.createElement("span"));
+    const gbif = document.createElement("span");
+    gbif.className = "gbif-badge";
+    gbif.textContent = "GBIF";
+    badge.appendChild(gbif);
     const flag = document.createElement("span");
     flag.textContent = "!";
     badge.appendChild(flag);
@@ -563,7 +581,7 @@ function tipText(i) {
   const id = S.idCol >= 0 ? display(S.values[i][S.idCol]) : "";
   const p = validPoint(i);
   return (id || "Riga " + S.data.excel_rows[i]) + " · " + statusTitle[S.status[i]] +
-    (p ? " · " + p[1].toFixed(5) + ", " + p[0].toFixed(5) : "");
+    (S.gbif[i] ? " · GBIF" : "") + (p ? " · " + p[1].toFixed(5) + ", " + p[0].toFixed(5) : "");
 }
 
 function drawMap() {
@@ -643,11 +661,13 @@ async function save() {
       body: JSON.stringify({ session: S.session, base_sha256: S.data.base_sha256, edits })
     });
     const c = r.compliance;
-    const local = { bold: 0, itabol: 0 };
+    const local = { bold: 0, itabol: 0, gbif: S.gbif.filter(Boolean).length };
     for (const s of S.status) { if (s !== "none") local.bold++; if (s === "itabol") local.itabol++; }
-    const agree = local.bold === c.bold_compliant && local.itabol === c.itabol_compliant;
+    const agree = local.bold === c.bold_compliant && local.itabol === c.itabol_compliant &&
+                  local.gbif === (c.gbif_compliant || 0);
     setStatus("save-status", "Salvate " + r.edits + " celle in un nuovo file. Verifica sul server: " +
-      c.bold_compliant + " record BOLD conformi, " + c.itabol_compliant + " ItaBOL conformi, " + c.not_compliant +
+      c.bold_compliant + " record BOLD conformi, " + c.itabol_compliant + " ItaBOL conformi, " +
+      (c.gbif_compliant || 0) + " GBIF conformi, " + c.not_compliant +
       " non conformi" + (agree ? "." : " (diverso dal conteggio nella pagina: ricarica la revisione)."), agree ? "ok" : "error");
     for (const id of ["dl-reviewed", "dl-review-report"]) $(id).hidden = false;
     // The saved file is the new starting point: later saves add to it.
@@ -677,7 +697,9 @@ function describeRules() {
                                   : "ItaBOL: criteri non ancora definiti, nessun record può risultare ItaBOL conforme";
   const base = { enriched: " (versione arricchita).", original: " (versione caricata, non arricchita).",
                  reviewed: " (ultima revisione salvata, con le modifiche precedenti)." };
-  $("rules-note").textContent = "Conformità valutata con " + bold + "; " + itabol + ". File: " + S.data.filename +
+  const gbif = gbifDefined() ? r.gbif.title + " versione " + r.gbif.version + " (badge separato)"
+                             : "GBIF: criteri non definiti";
+  $("rules-note").textContent = "Conformità valutata con " + bold + "; " + itabol + "; " + gbif + ". File: " + S.data.filename +
     (base[S.data.base] || ".");
 }
 

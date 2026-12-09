@@ -1,4 +1,4 @@
-# Per-record BOLD / ItaBOL compliance from a declarative rule file
+# Per-record BOLD / ItaBOL / GBIF compliance from a declarative rule file
 # (config/compliance.toml). The web page evaluates the same rules in JavaScript
 # for real-time feedback; this implementation is the reference used for saved
 # workbooks and reports.
@@ -29,11 +29,12 @@ struct ComplianceProfile
     raw::Vector{Dict{String,Any}}             # rules as written, with lists resolved (for the page)
 end
 
-"""The BOLD and ItaBOL profiles loaded by [`load_compliance`](@ref)."""
+"""The BOLD, ItaBOL and GBIF profiles loaded by [`load_compliance`](@ref)."""
 struct ComplianceRules
     path::String
     bold::ComplianceProfile
     itabol::ComplianceProfile
+    gbif::ComplianceProfile
 end
 
 function _profile(id, d, lists)
@@ -96,7 +97,7 @@ function _profile(id, d, lists)
                                     "values" => values === nothing ? nothing : sort!(collect(values)),
                                     "regex" => regex === nothing ? nothing : string(get(r, "regex", ""))))
     end
-    defined && isempty(rules) && id == "itabol" && throw(ArgumentError("itabol.defined = true needs rules"))
+    defined && isempty(rules) && id != "bold" && throw(ArgumentError("$id.defined = true needs rules"))
     sources = String.(get(d, "sources", String[]))
     return ComplianceProfile(id, string(get(d, "title", id)), version, defined, sources, rules, raw)
 end
@@ -117,15 +118,18 @@ function load_compliance(path::AbstractString)
     end
     get(d, "schema_version", nothing) == 1 || throw(ArgumentError("$path: schema_version must be 1"))
     lists = get(d, "lists", Dict{String,Any}())
+    # [gbif] is optional (rule files written before it existed): absent = not defined.
     return ComplianceRules(abspath(path), _profile("bold", get(d, "bold", nothing), lists),
-                           _profile("itabol", get(d, "itabol", nothing), lists))
+                           _profile("itabol", get(d, "itabol", nothing), lists),
+                           _profile("gbif", get(d, "gbif", Dict{String,Any}("title" => "GBIF")), lists))
 end
 
 """The rules as plain data (for the web page, which evaluates them in real time)."""
 function compliance_spec(rules::ComplianceRules)
     profile(p) = Dict{String,Any}("id" => p.id, "title" => p.title, "version" => p.version, "defined" => p.defined,
                                   "sources" => p.sources, "rules" => p.raw)
-    return Dict{String,Any}("bold" => profile(rules.bold), "itabol" => profile(rules.itabol))
+    return Dict{String,Any}("bold" => profile(rules.bold), "itabol" => profile(rules.itabol),
+                            "gbif" => profile(rules.gbif))
 end
 
 _cell_blank(v) = ismissing(v) || v === nothing || (v isa AbstractString && isempty(strip(v)))
@@ -147,21 +151,22 @@ _is_number(v) = (v isa Real && !(v isa Bool) && isfinite(v)) ||
     check_compliance(headers, records, rules) -> NamedTuple
 
 Evaluate every record (a row of `records`, a `DataFrame` with `headers` as
-columns) against both profiles. Returns `(; bold, itabol, problems)`: two
-`Vector{Bool}` and, per record, a vector of `(profile, column, code, severity)`.
+columns) against the three profiles. Returns `(; bold, itabol, gbif, problems)`:
+three `Vector{Bool}` and, per record, a vector of `(profile, column, code, severity)`.
 Codes: `missing`, `missing_any`, `duplicate`, `not_in_vocabulary`,
 `invalid_date`, `not_a_number`, `pattern_mismatch`, `coordinates_incomplete`,
 `coordinates_missing` and the coordinate statuses of [`validate_coordinate`](@ref)
 prefixed by `latitude_`/`longitude_`. A record is ItaBOL compliant only when the
-ItaBOL profile is defined and the record is also BOLD compliant.
+ItaBOL profile is defined and the record is also BOLD compliant; the same holds
+for GBIF, which does not depend on ItaBOL.
 """
 function check_compliance(headers::AbstractVector{<:AbstractString}, records, rules::ComplianceRules)
     n = size(records, 1)
     present = Set(headers)
     cell(i, c) = c in present ? records[i, c] : missing
     problems = [NamedTuple{(:profile, :column, :code, :severity),Tuple{String,String,String,Symbol}}[] for _ in 1:n]
-    failed = Dict("bold" => falses(n), "itabol" => falses(n))
-    for profile in (rules.bold, rules.itabol)
+    failed = Dict("bold" => falses(n), "itabol" => falses(n), "gbif" => falses(n))
+    for profile in (rules.bold, rules.itabol, rules.gbif)
         profile.defined || continue
         add!(i, column, code, rule) = begin
             push!(problems[i], (profile=profile.id, column, code, severity=rule.severity))
@@ -227,8 +232,9 @@ function check_compliance(headers::AbstractVector{<:AbstractString}, records, ru
     end
     bold = .!failed["bold"]
     itabol = rules.itabol.defined ? bold .& .!failed["itabol"] : falses(n)
+    gbif = rules.gbif.defined ? bold .& .!failed["gbif"] : falses(n)
     rules.bold.defined || (bold .= false)
-    return (; bold=Vector{Bool}(bold), itabol=Vector{Bool}(itabol), problems)
+    return (; bold=Vector{Bool}(bold), itabol=Vector{Bool}(itabol), gbif=Vector{Bool}(gbif), problems)
 end
 
 check_compliance(submission::BOLDSubmission, rules::ComplianceRules) =
@@ -246,9 +252,11 @@ function compliance_summary(result, rules::ComplianceRules)
         "records" => n,
         "bold_compliant" => count(result.bold),
         "itabol_compliant" => count(result.itabol),
+        "gbif_compliant" => count(result.gbif),
         "not_compliant" => count(.!result.bold),
         "bold_profile" => "$(rules.bold.title) $(rules.bold.version)",
         "itabol_profile" => rules.itabol.defined ? "$(rules.itabol.title) $(rules.itabol.version)" : "not defined",
+        "gbif_profile" => rules.gbif.defined ? "$(rules.gbif.title) $(rules.gbif.version)" : "not defined",
         "problems" => codes,
     )
 end

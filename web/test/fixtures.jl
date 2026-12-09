@@ -86,7 +86,8 @@ const BOLD5_TEMPLATE = joinpath(PKG_TEST, "data", "BOLD5_BCDM_Specimen_Submissio
 function review_fixture(dir)
     headers = read_bold(BOLD5_TEMPLATE).headers
     good = Dict{String,Any}("SAMPLEID" => "R1", "FIELDID" => "F1", "INST" => "Museo", "PHYLUM" => "Arthropoda",
-                            "COUNTRY/OCEAN" => "Italy", "COORD:LAT" => 41.5, "COORD:LON" => 11.5)
+                            "COUNTRY/OCEAN" => "Italy", "COORD:LAT" => 41.5, "COORD:LON" => 11.5,
+                            "IDENTIFIED_BY" => "A. Rossi", "COLLECTORS" => "B. Bianchi")
     records = [good,
                merge(good, Dict{String,Any}("SAMPLEID" => "R2", "INST" => missing, "COORD:LAT" => 42.5,
                                             "COORD:LON" => 12.5)),

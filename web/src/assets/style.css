@@ -213,6 +213,10 @@ label.inline select, label.inline input { padding: 5px 8px; border: 1px solid va
 .badge-none { background: #ffffff; color: #222222; }
 .badge-bold { background: #0072B2; color: #ffffff; border-color: #0072B2; }
 .badge-itabol { background: #E69F00; color: #222222; border-color: #b37a00; }
+/* GBIF: a separate badge (not a compliance level), Okabe–Ito bluish green outline. */
+.gbif-badge { display: inline-block; margin-left: 5px; font-size: 10.5px; font-weight: 700; padding: 1px 6px;
+  border-radius: 999px; border: 1.5px solid #009E73; color: #00664a; background: #ffffff; }
+.legend .gbif-badge { margin-left: 0; }
 td.row-number { color: var(--muted) !important; }
 td.cell-problem { outline: 2px dashed var(--error); outline-offset: -3px; }
 td.cell-warning { outline: 2px dashed var(--warning); outline-offset: -3px; }

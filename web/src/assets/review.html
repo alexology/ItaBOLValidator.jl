@@ -21,7 +21,7 @@
     </svg>
     <div>
       <div class="name">ItaBOLValidator</div>
-      <div class="tagline">Revisione: siti sulla mappa, tabella modificabile e conformità BOLD / ItaBOL</div>
+      <div class="tagline">Revisione: siti sulla mappa, tabella modificabile e conformità BOLD / ItaBOL / GBIF</div>
     </div>
   </div>
   <a class="powered" href="https://dnambientale.it/en/index.html" target="_blank" rel="noopener noreferrer"
@@ -44,6 +44,7 @@
         <span class="legend-item"><span class="swatch swatch-none"></span>Non conforme <b id="count-none">0</b></span>
         <span class="legend-item"><span class="swatch swatch-bold"></span>BOLD conforme <b id="count-bold">0</b></span>
         <span class="legend-item"><span class="swatch swatch-itabol"></span>ItaBOL conforme <b id="count-itabol">0</b></span>
+        <span class="legend-item"><span class="gbif-badge">GBIF</span>GBIF conforme <b id="count-gbif">0</b></span>
       </div>
       <div class="map-buttons">
         <button type="button" class="ghost" id="zoom-in" aria-label="Ingrandisci">+</button>
@@ -69,6 +70,8 @@
           <option value="none">solo non conformi</option>
           <option value="bold">solo BOLD conformi (non ItaBOL)</option>
           <option value="itabol">solo ItaBOL conformi</option>
+          <option value="gbif">solo GBIF conformi</option>
+          <option value="notgbif">solo BOLD conformi ma non GBIF</option>
           <option value="edited">solo record modificati</option>
           <option value="flagged">solo record con errori o avvisi (!)</option>
         </select>
@@ -81,9 +84,12 @@
       </span>
     </div>
     <p class="note">Fai clic su una cella per modificarla; la conformità viene ricalcolata subito. Le celle con il
-      bordo tratteggiato hanno un problema (rosso: valore errato; ocra: avviso o dato ancora da compilare per ItaBOL; passa sopra con il mouse per leggerlo).
+      bordo tratteggiato hanno un problema (rosso: valore errato; ocra: avviso o dato ancora da compilare per ItaBOL o GBIF; passa sopra con il mouse per leggerlo).
       Il segno <b>!</b> accanto allo stato indica un record con valori errati (rosso) o avvisi (ocra), anche se conforme;
-      i dati che mancano solo per ItaBOL (coordinate, genere o specie) non sono errori e non lo fanno comparire. Le celle con formula non sono
+      i dati che mancano solo per ItaBOL (coordinate, genere o specie, identificatore, raccoglitori, data di raccolta) o per GBIF (data di raccolta, paese) non sono
+      errori e non lo fanno comparire. Il badge <span class="gbif-badge">GBIF</span> accanto allo stato indica un record
+      BOLD conforme che ha anche i dati minimi per la pubblicazione su GBIF (occurrenceID = SAMPLEID, data di raccolta,
+      paese o mare/oceano; coordinate, se presenti, in gradi decimali); è indipendente da ItaBOL. Le celle con formula non sono
       modificabili. Celle evidenziate: <span class="tag-enriched">compilata dall'arricchimento</span>
       <span class="tag-edited">modificata da te</span>.</p>
     <p class="note" id="taxonomy-note">Quando scrivi un nome in una colonna tassonomica (PHYLUM … SUBSPECIES) e lasci la cella, i ranghi

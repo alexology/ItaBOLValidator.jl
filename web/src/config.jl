@@ -24,7 +24,7 @@ is the approved geodata directory (see `ItaBOLValidator.load_registry`).
 | `bold_timeout` | 20 | timeout of one BOLD request, in seconds |
 | `bold_max_lookups` | 100 | distinct names looked up per enrichment (cached names excluded) |
 | `taxonomy_fetch` | `nothing` | replacement HTTP transport (tests only; see `BoldTaxonomyClient`) |
-| `compliance` | package `config/compliance.toml` | BOLD/ItaBOL compliance rules (see `load_compliance`) |
+| `compliance` | package `config/compliance.toml` | BOLD/ItaBOL/GBIF compliance rules (see `load_compliance`) |
 | `review_max_records` | 100 | largest workbook shown in the review page |
 | `body_timeout` | 60 | seconds a client may take to send a request body (slow uploads get 408) |
 | `idle_timeout` | 900 | seconds after which a connection without incoming data is closed; longer than any enrichment |

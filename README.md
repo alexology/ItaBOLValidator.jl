@@ -304,7 +304,7 @@ its species) and *Quercus robur* (Fagaceae > Quercoideae > Quercus).
 
 ## Compliance checks and review
 
-`load_compliance("config/compliance.toml")` reads two rule profiles;
+`load_compliance("config/compliance.toml")` reads three rule profiles;
 `check_compliance(submission, rules)` evaluates every record:
 
 - **BOLD compliant**: passes every error rule of `[bold]`. BOLD has not published
@@ -316,10 +316,26 @@ its species) and *Quercus robur* (Fagaceae > Quercoideae > Quercus).
   ELEV/DEPTH/accuracies. Coordinates that are present but not decimal degrees
   (pair complete, latitude ±90, longitude ±180) are a warning only: valid
   coordinates are an ItaBOL requirement. Sources and commit are listed in the file.
-- **ItaBOL compliant** (criteria of 2026-11-27): BOLD compliant and passes
+- **ItaBOL compliant** (criteria of 2026-12-09): BOLD compliant and passes
   every error rule of `[itabol]`: coordinates required (decimal degrees, both
-  filled, in range) and identification at least to genus or species (GENUS,
-  SPECIES or SUBSPECIES filled).
+  filled, in range), identification at least to genus or species (GENUS,
+  SPECIES or SUBSPECIES filled), and IDENTIFIED_BY, COLLECTORS and
+  COLLECTION_DATE_START filled (added 2026-12-09).
+- **GBIF compliant** (criteria of 2026-12-08, a separate flag, not a level above
+  ItaBOL): BOLD compliant and passes every error rule of `[gbif]`:
+  COLLECTION_DATE_START filled (for `eventDate`), COUNTRY/OCEAN a real country or
+  water body (not BOLD's "Exception - …", "Unrecoverable", "Unspecified
+  country"), coordinates optional but in decimal degrees when present. The
+  minimum is taken from GBIF's data quality requirements for occurrences and the
+  BCDM→Darwin Core mapping. Planned conversions: `occurrenceID` ← SAMPLEID (the
+  BOLD process ID is assigned only after upload and maps to `materialSampleID`;
+  BCDM maps `specimenid`, also post-upload, to `occurrenceID`), `eventDate` ←
+  start[/end] as an ISO 8601 interval, `scientificName`/`taxonRank` ← lowest
+  filled rank, `countryCode` ← ISO code of COUNTRY/OCEAN (oceans → `waterBody`),
+  `geodeticDatum` = WGS84. COORD_ACCURACY is in decimal degrees (BCDM maps it to
+  `coordinatePrecision`), not `coordinateUncertaintyInMeters`. Note that GBIF's
+  IPT occurrence template v2.3 misspells the header as `occurenceID`. A rule file
+  without `[gbif]` loads with the profile not defined.
 - Rule kinds: `required`, `any_of`, `unique`, `vocabulary`, `date`, `number`,
   `coordinates`, `pattern`; `severity = "warning"` reports without failing.
 - WGS84 cannot be verified from numbers: decimal format and ranges are checked,

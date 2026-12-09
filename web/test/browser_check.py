@@ -137,23 +137,34 @@ try:
         edit(2, "COORD:LAT", "41.7")
         assert counts() == ["0", "3", "0"], counts()
         assert "3 siti sulla mappa" in rp.text_content("#map-note")
-        # ItaBOL: BOLD compliant + coordinates + genus or species.
+        # ItaBOL: BOLD compliant + coordinates + genus or species + identifier,
+        # collectors and collection date (the fixture has no genus and no date).
         gtd = rp.locator('#grid tr[data-i="0"] td[data-j="%d"]' % (heads.index("GENUS") - 2))
         assert "[ItaBOL] serve l'identificazione" in (rp.locator('#grid tr[data-i="0"]').get_attribute("title") or
                                                       gtd.get_attribute("title") or ""), "ItaBOL message"
         edit(0, "GENUS", "Baetis")
+        assert counts() == ["0", "3", "0"], counts()                      # still no collection date
+        dtd = rp.locator('#grid tr[data-i="0"] td[data-j="%d"]' % (heads.index("COLLECTION_DATE_START") - 2))
+        assert "[ItaBOL] COLLECTION_DATE_START" in (dtd.get_attribute("title") or ""), dtd.get_attribute("title")
+        assert not rp.locator('#grid tr[data-i="0"] .flag').is_visible()  # missing for ItaBOL only: no "!"
+        # GBIF: a separate badge (BOLD compliant + collection date + country), not a level.
+        assert rp.text_content("#count-gbif") == "0" and not rp.locator('#grid tr[data-i="0"] .gbif-badge').is_visible()
+        edit(0, "COLLECTION_DATE_START", "2026-05-01")
         assert counts() == ["0", "2", "1"], counts()
         assert rp.locator('#grid tr[data-i="0"] .badge').text_content() == "ItaBOL"
+        assert rp.text_content("#count-gbif") == "1" and rp.locator('#grid tr[data-i="0"] .gbif-badge').is_visible()
+        assert not rp.locator('#grid tr[data-i="1"] .flag').is_visible()  # missing date only: no "!"
         rp.locator("#taxonomy-status", has_text="GENUS 'Baetis': non trovato in BOLD").wait_for()   # offline fake
         # A species written in the review completes the empty higher ranks from BOLD.
         edit(1, "SPECIES", "Bombus terrestris")
         rp.locator("#taxonomy-status", has_text="compilati CLASS, ORDER, FAMILY, SUBFAMILY, TRIBE, GENUS").wait_for()
         cell = lambda i, c: rp.locator('#grid tr[data-i="%d"] td[data-j="%d"]' % (i, heads.index(c) - 2)).text_content()
         assert cell(1, "FAMILY") == "Apidae" and cell(1, "PHYLUM") == "Arthropoda", (cell(1, "FAMILY"), cell(1, "PHYLUM"))
-        assert counts() == ["0", "1", "2"], counts()
+        assert counts() == ["0", "2", "1"], counts()                      # record 1 has no collection date
         rp.click("#save")
-        rp.locator("#save-status", has_text="Salvate 10 celle").wait_for()
-        assert "2 ItaBOL conformi" in rp.text_content("#save-status"), rp.text_content("#save-status")
+        rp.locator("#save-status", has_text="Salvate 11 celle").wait_for()
+        assert "1 GBIF conformi" in rp.text_content("#save-status"), rp.text_content("#save-status")
+        assert "1 ItaBOL conformi" in rp.text_content("#save-status"), rp.text_content("#save-status")
         assert "3 record BOLD conformi" in rp.text_content("#save-status"), rp.text_content("#save-status")
         assert "diverso" not in rp.text_content("#save-status")
         rp.screenshot(path=os.path.join(out, "review.png"), full_page=True)
